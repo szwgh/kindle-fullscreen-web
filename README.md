@@ -60,9 +60,13 @@
 
 ## 原理说明
 
+整体实现原理非常简单，核心只有不到百行的 Shell 与 Lua 脚本：
+
 1. 使用 Chromium 自带动态加载器直接运行 `/usr/bin/chromium/bin/kindle_browser`，传入 `--content-shell-hide-toolbar`、`--content-shell-host-window-cord=0,0` 以及通过 `xrandr` 自动识别的屏幕分辨率。
 2. 通过 `lipc-set-prop com.lab126.pillow disableEnablePillow disable` 与 `xwin.lua`（LuaJIT FFI 调用 `XUnmapWindow`）隐藏 `JunoStatusBarDriver`、`kppTopChrome` 与 `kppBottomChrome` 窗口。
 3. 后台通过 `lipc-wait-event com.lab126.powerd` 监听电源键事件，退出时自动 `XMapWindow` 恢复系统界面并回到主页。
+
+> **其他机型适配提示**：如果你的 Kindle 不是 KPW4（或固件版本不同导致窗口名、浏览器路径有差异），可以让豆包、DeepSeek 等 AI 参考本仓库的 `launch.sh` 和 `xwin.lua` 代码，帮你适配对应机型的实现。
 
 ---
 
