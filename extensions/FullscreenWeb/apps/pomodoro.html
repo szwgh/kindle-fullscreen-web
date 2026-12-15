@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>墨水屏番茄钟</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #ffffff;
+      color: #000000;
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans CJK SC", sans-serif;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 48px 24px;
+      user-select: none;
+    }
+    .mode {
+      font-size: 28px;
+      font-weight: bold;
+      letter-spacing: 4px;
+      border-bottom: 3px solid #000000;
+      padding-bottom: 10px;
+    }
+    .timer {
+      font-size: 132px;
+      font-weight: 700;
+      letter-spacing: 4px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+    .controls {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    button {
+      background: #ffffff;
+      color: #000000;
+      border: 3px solid #000000;
+      font-size: 26px;
+      font-weight: 600;
+      padding: 16px 32px;
+      cursor: pointer;
+    }
+    button.primary {
+      background: #000000;
+      color: #ffffff;
+    }
+    .hint {
+      font-size: 18px;
+      color: #333333;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="mode" id="modeLabel">专注时间</div>
+  <div class="timer" id="timerDisplay">25:00</div>
+  <div class="controls">
+    <button class="primary" id="toggleBtn" onclick="toggleTimer()">开始</button>
+    <button onclick="resetTimer()">重置</button>
+    <button onclick="switchMode()">切换休息/专注</button>
+  </div>
+  <div class="hint">按一下电源键退出全屏并回到主页</div>
+
+  <script>
+    var WORK_SEC = 25 * 60;
+    var BREAK_SEC = 5 * 60;
+    var isWork = true;
+    var remaining = WORK_SEC;
+    var timerId = null;
+
+    function pad(n) { return n < 10 ? "0" + n : "" + n; }
+
+    function render() {
+      var m = Math.floor(remaining / 60);
+      var s = remaining % 60;
+      document.getElementById("timerDisplay").textContent = pad(m) + ":" + pad(s);
+      document.getElementById("modeLabel").textContent = isWork ? "专注时间" : "休息时间";
+      document.getElementById("toggleBtn").textContent = timerId ? "暂停" : "开始";
+    }
+
+    function toggleTimer() {
+      if (timerId) {
+        clearInterval(timerId);
+        timerId = null;
+      } else {
+        timerId = setInterval(function () {
+          if (remaining > 0) {
+            remaining -= 1;
+            render();
+          } else {
+            clearInterval(timerId);
+            timerId = null;
+            isWork = !isWork;
+            remaining = isWork ? WORK_SEC : BREAK_SEC;
+            render();
+          }
+        }, 1000);
+      }
+      render();
+    }
+
+    function resetTimer() {
+      if (timerId) { clearInterval(timerId); timerId = null; }
+      remaining = isWork ? WORK_SEC : BREAK_SEC;
+      render();
+    }
+
+    function switchMode() {
+      isWork = !isWork;
+      resetTimer();
+    }
+
+    render();
+  </script>
+</body>
+</html>
