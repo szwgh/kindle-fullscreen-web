@@ -9,6 +9,7 @@ package.cpath = "/mnt/us/koreader/common/?.so;/mnt/us/koreader/libs/?.so;" .. pa
 local socket = require("socket")
 local json = require("dkjson")
 local bit = require("bit")
+io.stderr:write("cdp_bridge: boot\n")
 
 local function read_file(path)
   local f = io.open(path, "rb")
@@ -59,13 +60,14 @@ end
 
 local function http_get_local(port, path)
   local c = socket.tcp()
-  c:settimeout(3)
+  c:settimeout(2)
   local ok, err = c:connect("127.0.0.1", port)
   if not ok then return nil, err end
-  c:send("GET " .. path .. " HTTP/1.1\r\nHost: 127.0.0.1:" .. port .. "\r\nConnection: close\r\n\r\n")
-  local data = c:receive("*a")
+  c:send("GET " .. path .. " HTTP/1.0\r\nHost: 127.0.0.1:" .. port .. "\r\nConnection: close\r\n\r\n")
+  local data, _, partial = c:receive("*a")
   c:close()
-  if not data then return nil, "empty" end
+  data = data or partial
+  if not data or data == "" then return nil, "empty" end
   return data:match("\r\n\r\n(.*)$")
 end
 
