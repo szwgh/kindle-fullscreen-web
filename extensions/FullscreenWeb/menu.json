@@ -5,15 +5,27 @@
       "priority": 0,
       "items": [
         {
-          "name": "微信读书 (WeRead)",
+          "name": "启动全屏浏览器（默认页）",
           "priority": 0,
+          "action": "/bin/sh /mnt/us/extensions/FullscreenWeb/bin/launch.sh default",
+          "exitmenu": true
+        },
+        {
+          "name": "微信读书 (WeRead)",
+          "priority": 1,
           "action": "/bin/sh /mnt/us/extensions/FullscreenWeb/bin/launch.sh https://weread.qq.com/",
           "exitmenu": true
         },
         {
           "name": "番茄钟 (离线)",
-          "priority": 1,
+          "priority": 2,
           "action": "/bin/sh /mnt/us/extensions/FullscreenWeb/bin/launch.sh file:///mnt/us/extensions/FullscreenWeb/apps/pomodoro.html --keep-awake",
+          "exitmenu": true
+        },
+        {
+          "name": "万年历 (离线)",
+          "priority": 3,
+          "action": "/bin/sh /mnt/us/extensions/FullscreenWeb/bin/launch.sh file:///mnt/us/extensions/FullscreenWeb/apps/calendar.html --keep-awake",
           "exitmenu": true
         }
       ]

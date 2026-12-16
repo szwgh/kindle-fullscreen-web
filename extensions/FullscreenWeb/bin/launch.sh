@@ -1,21 +1,24 @@
 #!/bin/sh
 # Kindle 原生 Chromium 全屏网页启动器
 # 用法:
-#   launch.sh <URL> [--keep-awake]
+#   launch.sh [URL|default] [--keep-awake]
 #   launch.sh stop
 #
 # 退出方式:
-#   第 1 次按电源键 = 退出全屏网页并恢复系统栏、返回主页（保持亮屏）
-#   第 2 次按电源键 = 正常进入屏保
+#   1) 双指或三指长按屏幕 0.6 秒打开自定义菜单，点最底部「退出浏览器」
+#   2) 第 1 次按电源键 = 退出全屏网页并恢复系统栏、返回主页（保持亮屏）
+#   3) 第 2 次按电源键 = 正常进入屏保
 
-URL="$1"
+ARG1="$1"
 OPT="$2"
 DIR=/mnt/us/extensions/FullscreenWeb
 LOG=/dev/null
 PIDFILE=/tmp/fsw-browser.pid
 GUARDPID=/tmp/fsw-guard.pid
+CDPPID=/tmp/fsw-cdp.pid
 HIDDEN=/tmp/fsw-hidden
 AWAKEFLAG=/tmp/fsw-keep-awake
+DEFAULT_CONF="$DIR/default.conf"
 
 XLUA="/mnt/us/koreader/luajit $DIR/bin/xwin.lua"
 KLIBS=/mnt/us/koreader/libs
@@ -53,14 +56,12 @@ restore_ui() {
 }
 
 stop_browser() {
-  if [ -f "$GUARDPID" ]; then
-    kill "$(cat "$GUARDPID")" 2>/dev/null
-    rm -f "$GUARDPID"
-  fi
-  if [ -f "$PIDFILE" ]; then
-    kill "$(cat "$PIDFILE")" 2>/dev/null
-    rm -f "$PIDFILE"
-  fi
+  for pf in "$CDPPID" "$GUARDPID" "$PIDFILE"; do
+    if [ -f "$pf" ]; then
+      kill "$(cat "$pf")" 2>/dev/null
+      rm -f "$pf"
+    fi
+  done
   killall kindle_browser 2>/dev/null
   sleep 1
   killall -9 kindle_browser 2>/dev/null
@@ -95,7 +96,25 @@ case "$1" in
     ;;
 esac
 
-[ -n "$URL" ] || exit 1
+# 解析默认页或指定 URL
+if [ -z "$ARG1" ] || [ "$ARG1" = "default" ]; then
+  DEF_ID="$(cat "$DEFAULT_CONF" 2>/dev/null | tr -d ' \r\n')"
+  case "$DEF_ID" in
+    pomodoro)
+      URL="file://$DIR/apps/pomodoro.html"
+      OPT="--keep-awake"
+      ;;
+    calendar)
+      URL="file://$DIR/apps/calendar.html"
+      OPT="--keep-awake"
+      ;;
+    *)
+      URL="https://weread.qq.com/"
+      ;;
+  esac
+else
+  URL="$ARG1"
+fi
 
 {
   lipc-set-prop com.lab126.appmgrd stop app://com.lab126.browser
@@ -105,7 +124,6 @@ esac
   export DISPLAY=:0
   export XDG_CONFIG_HOME="/mnt/us/system/browser/"
 
-  # 自动读取屏幕分辨率，读取失败则回退到 1072x1448
   SCREEN_SIZE="$(xrandr 2>/dev/null | awk '/\*/{print $1; exit}')"
   [ -n "$SCREEN_SIZE" ] || SCREEN_SIZE="1072x1448"
 
@@ -135,14 +153,19 @@ esac
     --force-gpu-mem-available-mb=40 --enable-low-end-device-mode --enable-low-res-tiling \
     --disable-site-isolation-trials --enable-proxy-on-wan \
     --user-agent="Mozilla/5.0 (X11; U; Linux armv7l like Android; en-us) AppleWebKit/531.2+ (KHTML, like Gecko) Version/5.0 Safari/533.2+ Kindle/3.0+" \
-    --enable-grayscale-mode --content-shell-host-window-size="$SCREEN_SIZE" \
+    --enable-grayscale-mode --remote-debugging-port=9222 \
+    --content-shell-host-window-size="$SCREEN_SIZE" \
     "$URL" >> "$LOG" 2>&1 &
   echo $! > "$PIDFILE"
 
   sh "$DIR/bin/launch.sh" guard >> "$LOG" 2>&1 &
   echo $! > "$GUARDPID"
 
-  # 等待系统栏窗口就绪后隐藏（最多约 15 秒）
+  if [ -x /mnt/us/koreader/luajit ]; then
+    LD_LIBRARY_PATH="$KLIBS" /mnt/us/koreader/luajit "$DIR/bin/cdp_bridge.lua" >> "$LOG" 2>&1 &
+    echo $! > "$CDPPID"
+  fi
+
   i=0
   while [ "$i" -lt 15 ]; do
     sleep 1

@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>墨水屏万年历</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #ffffff;
+      color: #000000;
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans CJK SC", sans-serif;
+      display: flex;
+      flex-direction: column;
+      padding: 24px 20px 18px;
+      user-select: none;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      border-bottom: 3px solid #000000;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+    }
+    .today-main {
+      font-size: 32px;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+    .today-sub {
+      font-size: 20px;
+      margin-top: 6px;
+      font-weight: 600;
+    }
+    .clock {
+      font-size: 46px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+    .nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .nav-title {
+      font-size: 26px;
+      font-weight: 700;
+    }
+    .nav-btns {
+      display: flex;
+      gap: 10px;
+    }
+    button {
+      background: #ffffff;
+      color: #000000;
+      border: 2px solid #000000;
+      font-size: 18px;
+      font-weight: 600;
+      padding: 8px 16px;
+      cursor: pointer;
+    }
+    button.primary {
+      background: #000000;
+      color: #ffffff;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      border-top: 2px solid #000000;
+      border-left: 2px solid #000000;
+      flex: 1;
+    }
+    .weekday {
+      border-right: 2px solid #000000;
+      border-bottom: 2px solid #000000;
+      text-align: center;
+      font-size: 18px;
+      font-weight: 700;
+      padding: 10px 0;
+      background: #f0f0f0;
+    }
+    .cell {
+      border-right: 2px solid #000000;
+      border-bottom: 2px solid #000000;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 6px 2px;
+      min-height: 76px;
+    }
+    .cell.other {
+      color: #888888;
+    }
+    .cell.today {
+      background: #000000;
+      color: #ffffff;
+    }
+    .solar {
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.15;
+    }
+    .lunar {
+      font-size: 14px;
+      margin-top: 4px;
+      font-weight: 500;
+    }
+    .lunar.tag {
+      font-weight: 800;
+      text-decoration: underline;
+    }
+    .footer {
+      margin-top: 12px;
+      text-align: center;
+      font-size: 15px;
+      color: #333333;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="today-main" id="todayMain"></div>
+      <div class="today-sub" id="todaySub"></div>
+    </div>
+    <div class="clock" id="clock">00:00</div>
+  </div>
+
+  <div class="nav">
+    <div class="nav-title" id="monthLabel"></div>
+    <div class="nav-btns">
+      <button onclick="shiftMonth(-1)">上个月</button>
+      <button class="primary" onclick="goToday()">今天</button>
+      <button onclick="shiftMonth(1)">下个月</button>
+    </div>
+  </div>
+
+  <div class="grid" id="calGrid"></div>
+  <div class="footer">双指长按屏幕打开菜单 · 按电源键退出</div>
+
+  <script>
+    // 1900-2100 农历数据表
+    var LUNAR_INFO = [
+      0x04bd8,0x04ae0,0x0a570,0x054d5,0x0d260,0x0d950,0x16554,0x056a0,0x09ad0,0x055d2,
+      0x04ae0,0x0a5b6,0x0a4d0,0x0d250,0x1d255,0x0b540,0x0d6a0,0x0ada2,0x095b0,0x14977,
+      0x04970,0x0a4b0,0x0b4b5,0x06a50,0x06d40,0x1ab54,0x02b60,0x09570,0x052f2,0x04970,
+      0x06566,0x0d4a0,0x0ea50,0x06e95,0x05ad0,0x02b60,0x186e3,0x092e0,0x1c8d7,0x0c950,
+      0x0d4a0,0x1d8a6,0x0b550,0x056a0,0x1a5b4,0x025d0,0x092d0,0x0d2b2,0x0a950,0x0b557,
+      0x06ca0,0x0b550,0x15355,0x04da0,0x0a5b0,0x14573,0x052b0,0x0a9a8,0x0e950,0x06aa0,
+      0x0aea6,0x0ab50,0x04b60,0x0aae4,0x0a570,0x05260,0x0f263,0x0d950,0x05b57,0x056a0,
+      0x096d0,0x04dd5,0x04ad0,0x0a4d0,0x0d4d4,0x0d250,0x0d558,0x0b540,0x0b6a0,0x195a6,
+      0x095b0,0x049b0,0x0a974,0x0a4b0,0x0b27a,0x06a50,0x06d40,0x0af46,0x0ab60,0x09570,
+      0x04af5,0x04970,0x064b0,0x074a3,0x0ea50,0x06b58,0x055c0,0x0ab60,0x096d5,0x092e0,
+      0x0c960,0x0d954,0x0d4a0,0x0da50,0x07552,0x056a0,0x0abb7,0x025d0,0x092d0,0x0cab5,
+      0x0a950,0x0b4a0,0x0baa4,0x0ad50,0x055d9,0x04ba0,0x0a5b0,0x15176,0x052b0,0x0a930,
+      0x07954,0x06aa0,0x0ad50,0x05b52,0x04b60,0x0a6e6,0x0a4e0,0x0d260,0x0ea65,0x0d530,
+      0x05aa0,0x076a3,0x096d0,0x04afb,0x04ad0,0x0a4d0,0x1d0b6,0x0d250,0x0d520,0x0dd45,
+      0x0b5a0,0x056d0,0x055b2,0x049b0,0x0a577,0x0a4b0,0x0aa50,0x1b255,0x06d20,0x0ada0,
+      0x14b63,0x09370,0x049f8,0x04970,0x064b0,0x168a6,0x0ea50,0x06b20,0x1a6c4,0x0aae0,
+      0x0a2e0,0x0d2e3,0x0c960,0x0d557,0x0d4a0,0x0da50,0x05d55,0x056a0,0x0a6d0,0x055d4,
+      0x052d0,0x0a9b8,0x0a950,0x0b4a0,0x0b6a6,0x0ad50,0x055a0,0x0aba4,0x0a5b0,0x052b0,
+      0x0b273,0x06930,0x07337,0x06aa0,0x0ad50,0x14b55,0x04b60,0x0a570,0x054e4,0x0d160,
+      0x0e968,0x0d520,0x0daa0,0x16aa6,0x056d0,0x04ae0,0x0a9d4,0x0a2d0,0x0d150,0x0f252,
+      0x0d520
+    ];
+    var SOLAR_TERMS = [
+      "小寒","大寒","立春","雨水","惊蛰","春分","清明","谷雨",
+      "立夏","小满","芒种","夏至","小暑","大暑","立秋","处暑",
+      "白露","秋分","寒露","霜降","立冬","小雪","大雪","冬至"
+    ];
+    var TERM_INFO = [
+      0,21208,42467,63836,85337,107014,128867,150921,173149,195551,218072,240693,
+      263343,285989,308563,331033,353350,375494,397447,419210,440795,462224,483532,504758
+    ];
+    var LUNAR_MONTHS = ["正","二","三","四","五","六","七","八","九","十","冬","腊"];
+    var LUNAR_DAYS = [
+      "初一","初二","初三","初四","初五","初六","初七","初八","初九","初十",
+      "十一","十二","十三","十四","十五","十六","十七","十八","十九","二十",
+      "廿一","廿二","廿三","廿四","廿五","廿六","廿七","廿八","廿九","三十"
+    ];
+    var WEEKDAYS = ["星期日","星期一","星期二","星期三","星期四","星期五","星期六"];
+    var SOLAR_FEST = { "1-1":"元旦","5-1":"劳动节","10-1":"国庆节" };
+    var LUNAR_FEST = { "1-1":"春节","1-15":"元宵","5-5":"端午","7-7":"七夕","8-15":"中秋","9-9":"重阳","12-8":"腊八" };
+
+    function leapMonth(y) { return LUNAR_INFO[y - 1900] & 0xf; }
+    function leapDays(y) { return leapMonth(y) ? ((LUNAR_INFO[y - 1900] & 0x10000) ? 30 : 29) : 0; }
+    function monthDays(y, m) { return (LUNAR_INFO[y - 1900] & (0x10000 >> m)) ? 30 : 29; }
+    function yearDays(y) {
+      var i, sum = 348;
+      for (i = 0x8000; i > 0x8; i >>= 1) sum += (LUNAR_INFO[y - 1900] & i) ? 1 : 0;
+      return sum + leapDays(y);
+    }
+
+    function toLunar(y, m, d) {
+      var offset = Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(1900, 0, 31)) / 86400000);
+      var i, temp = 0;
+      for (i = 1900; i < 2101 && offset > 0; i++) {
+        temp = yearDays(i);
+        offset -= temp;
+      }
+      if (offset < 0) { offset += temp; i--; }
+      var ly = i, leap = leapMonth(ly), isLeap = false;
+      for (i = 1; i < 13 && offset > 0; i++) {
+        if (leap > 0 && i === (leap + 1) && !isLeap) {
+          --i; isLeap = true; temp = leapDays(ly);
+        } else {
+          temp = monthDays(ly, i);
+        }
+        if (isLeap && i === (leap + 1)) isLeap = false;
+        offset -= temp;
+      }
+      if (offset === 0 && leap > 0 && i === leap + 1) {
+        if (isLeap) isLeap = false;
+        else { isLeap = true; --i; }
+      }
+      if (offset < 0) { offset += temp; --i; }
+      return {
+        year: ly,
+        month: i,
+        day: offset + 1,
+        isLeap: isLeap,
+        monthStr: (isLeap ? "闰" : "") + LUNAR_MONTHS[i - 1] + "月",
+        dayStr: LUNAR_DAYS[offset]
+      };
+    }
+
+    function getSolarTerm(y, m, d) {
+      var base = Date.UTC(1900, 0, 6, 2, 5);
+      for (var k = (m - 1) * 2; k <= (m - 1) * 2 + 1; k++) {
+        var dt = new Date(base + 31556925974.7 * (y - 1900) + TERM_INFO[k] * 60000);
+        if (dt.getUTCDate() === d && dt.getUTCMonth() + 1 === m) return SOLAR_TERMS[k];
+      }
+      return "";
+    }
+
+    var now = new Date();
+    var viewYear = now.getFullYear();
+    var viewMonth = now.getMonth() + 1;
+
+    function updateClock() {
+      var d = new Date();
+      var hh = d.getHours() < 10 ? "0" + d.getHours() : "" + d.getHours();
+      var mm = d.getMinutes() < 10 ? "0" + d.getMinutes() : "" + d.getMinutes();
+      document.getElementById("clock").textContent = hh + ":" + mm;
+    }
+
+    function renderHeader() {
+      var d = new Date();
+      var y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
+      var l = toLunar(y, m, day);
+      var term = getSolarTerm(y, m, day);
+      document.getElementById("todayMain").textContent = y + "年" + m + "月" + day + "日  " + WEEKDAYS[d.getDay()];
+      document.getElementById("todaySub").textContent = "农历 " + l.monthStr + l.dayStr + (term ? " · " + term : "");
+    }
+
+    function renderCalendar() {
+      document.getElementById("monthLabel").textContent = viewYear + "年 " + viewMonth + "月";
+      var grid = document.getElementById("calGrid");
+      grid.innerHTML = "";
+      var heads = ["日","一","二","三","四","五","六"];
+      for (var h = 0; h < 7; h++) {
+        var hd = document.createElement("div");
+        hd.className = "weekday";
+        hd.textContent = heads[h];
+        grid.appendChild(hd);
+      }
+
+      var firstDay = new Date(viewYear, viewMonth - 1, 1).getDay();
+      var daysInMonth = new Date(viewYear, viewMonth, 0).getDate();
+      var prevDays = new Date(viewYear, viewMonth - 1, 0).getDate();
+      var totalCells = Math.ceil((firstDay + daysInMonth) / 7) * 7;
+      var today = new Date();
+
+      for (var idx = 0; idx < totalCells; idx++) {
+        var cy = viewYear, cm = viewMonth, cd, isOther = false;
+        if (idx < firstDay) {
+          cd = prevDays - firstDay + idx + 1;
+          cm = viewMonth - 1;
+          if (cm < 1) { cm = 12; cy--; }
+          isOther = true;
+        } else if (idx >= firstDay + daysInMonth) {
+          cd = idx - firstDay - daysInMonth + 1;
+          cm = viewMonth + 1;
+          if (cm > 12) { cm = 1; cy++; }
+          isOther = true;
+        } else {
+          cd = idx - firstDay + 1;
+        }
+
+        var cell = document.createElement("div");
+        var isToday = !isOther && cy === today.getFullYear() && cm === today.getMonth() + 1 && cd === today.getDate();
+        cell.className = "cell" + (isOther ? " other" : "") + (isToday ? " today" : "");
+
+        var solarEl = document.createElement("div");
+        solarEl.className = "solar";
+        solarEl.textContent = cd;
+
+        var lunarEl = document.createElement("div");
+        var l = toLunar(cy, cm, cd);
+        var sf = SOLAR_FEST[cm + "-" + cd] || "";
+        var lf = (!l.isLeap && LUNAR_FEST[l.month + "-" + l.day]) ? LUNAR_FEST[l.month + "-" + l.day] : "";
+        var term = getSolarTerm(cy, cm, cd);
+        var label = lf || sf || term || (l.day === 1 ? l.monthStr : l.dayStr);
+        lunarEl.className = "lunar" + ((lf || sf || term) ? " tag" : "");
+        lunarEl.textContent = label;
+
+        cell.appendChild(solarEl);
+        cell.appendChild(lunarEl);
+        grid.appendChild(cell);
+      }
+    }
+
+    function shiftMonth(delta) {
+      viewMonth += delta;
+      if (viewMonth < 1) { viewMonth = 12; viewYear--; }
+      if (viewMonth > 12) { viewMonth = 1; viewYear++; }
+      renderCalendar();
+    }
+
+    function goToday() {
+      var d = new Date();
+      viewYear = d.getFullYear();
+      viewMonth = d.getMonth() + 1;
+      renderCalendar();
+    }
+
+    updateClock();
+    renderHeader();
+    renderCalendar();
+    setInterval(updateClock, 15000);
+  </script>
+</body>
+</html>
