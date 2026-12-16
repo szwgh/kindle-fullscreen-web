@@ -34,14 +34,14 @@
     overlay.id = "__fswOverlay";
     overlay.setAttribute(
       "style",
-      "position:fixed;inset:0;z-index:2147483647;background:rgba(255,255,255,0.88);" +
-      "display:flex;align-items:center;justify-content:center;font-family:sans-serif;"
+      "position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;z-index:2147483647;" +
+      "background:rgba(255,255,255,0.88);display:flex;align-items:center;justify-content:center;font-family:sans-serif;"
     );
 
     var card = document.createElement("div");
     card.setAttribute(
       "style",
-      "width:86%;max-width:480px;max-height:86vh;overflow-y:auto;background:#ffffff;color:#000000;" +
+      "width:86%;max-width:480px;max-height:90%;overflow-y:auto;background:#ffffff;color:#000000;" +
       "border:3px solid #000000;padding:18px;box-sizing:border-box;"
     );
 
