@@ -50,10 +50,9 @@ end
 
 local function set_keep_awake(on)
   if on then
-    os.execute("lipc-set-prop -i com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1")
+    os.execute("lipc-set-prop -i com.lab126.powerd touchScreenSaverTimeout 1 >/dev/null 2>&1")
     os.execute("touch /tmp/fsw-keep-awake")
   else
-    os.execute("lipc-set-prop -i com.lab126.powerd preventScreenSaver 0 >/dev/null 2>&1")
     os.execute("rm -f /tmp/fsw-keep-awake")
   end
 end
@@ -186,10 +185,17 @@ for _ = 1, 30 do
   socket.sleep(1)
 end
 
-if not ws_path then os.exit(1) end
+if not ws_path then
+  io.stderr:write("cdp_bridge: no page target on 9222\n")
+  os.exit(1)
+end
 
-local ws = ws_connect("127.0.0.1", 9222, ws_path)
-if not ws then os.exit(1) end
+local ws, werr = ws_connect("127.0.0.1", 9222, ws_path)
+if not ws then
+  io.stderr:write("cdp_bridge: ws_connect failed: " .. tostring(werr) .. "\n")
+  os.exit(1)
+end
+io.stderr:write("cdp_bridge: connected " .. ws_path .. "\n")
 
 local menu_js = read_file(DIR .. "/bin/menu_inject.js") or ""
 

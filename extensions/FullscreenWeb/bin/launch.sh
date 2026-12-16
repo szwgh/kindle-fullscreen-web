@@ -81,8 +81,15 @@ case "$1" in
       touch /tmp/fsw-exit
     ) &
     EVPID=$!
+    tick=0
     while [ ! -e /tmp/fsw-exit ] && kill -0 "$BPID" 2>/dev/null; do
       sleep 2
+      if [ -e "$AWAKEFLAG" ]; then
+        tick=$((tick + 1))
+        if [ $((tick % 30)) -eq 0 ]; then
+          lipc-set-prop -i com.lab126.powerd touchScreenSaverTimeout 1 2>/dev/null
+        fi
+      fi
     done
     kill "$EVPID" 2>/dev/null
     rm -f /tmp/fsw-exit "$GUARDPID"
@@ -155,7 +162,7 @@ fi
   lipc-set-prop com.lab126.pillow disableEnablePillow disable
 
   if [ "$OPT" = "--keep-awake" ]; then
-    lipc-set-prop -i com.lab126.powerd preventScreenSaver 1 2>/dev/null
+    lipc-set-prop -i com.lab126.powerd touchScreenSaverTimeout 1 2>/dev/null
     touch "$AWAKEFLAG"
   fi
 

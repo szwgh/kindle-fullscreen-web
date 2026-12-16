@@ -299,18 +299,22 @@
 
   document.addEventListener("touchcancel", clearHold, { passive: true, capture: true });
 
-  // 兜底热区：右上角 48x48 隐形区域长按 900ms 也可唤出菜单
+  // 兜底按钮：右上角小菜单按钮（点击或长按均可打开，防止部分机型不透传多指事件）
   function mountCornerHotspot() {
     if (document.getElementById("__fswHotspot")) return;
-    var hs = document.createElement("div");
+    var hs = document.createElement("button");
     hs.id = "__fswHotspot";
-    hs.setAttribute("style", "position:fixed;top:0;right:0;width:48px;height:48px;z-index:2147483646;opacity:0;");
-    var t = null;
-    hs.addEventListener("touchstart", function () {
-      t = setTimeout(function () { t = null; openMenu(); }, 900);
-    }, { passive: true });
-    hs.addEventListener("touchend", function () { if (t) { clearTimeout(t); t = null; } }, { passive: true });
-    hs.addEventListener("touchcancel", function () { if (t) { clearTimeout(t); t = null; } }, { passive: true });
+    hs.textContent = "≡";
+    hs.setAttribute(
+      "style",
+      "position:fixed;top:6px;right:6px;width:36px;height:36px;z-index:2147483646;" +
+      "background:rgba(255,255,255,0.85);color:#000000;border:2px solid #000000;" +
+      "font-size:20px;line-height:30px;text-align:center;padding:0;cursor:pointer;"
+    );
+    hs.onclick = function (e) {
+      e.stopPropagation();
+      openMenu();
+    };
     document.documentElement.appendChild(hs);
   }
 
