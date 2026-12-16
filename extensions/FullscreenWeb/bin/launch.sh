@@ -110,6 +110,22 @@ if [ -z "$ARG1" ] || [ "$ARG1" = "default" ]; then
       ;;
     *)
       URL="https://weread.qq.com/"
+      if [ -n "$DEF_ID" ] && [ "$DEF_ID" != "weread" ] && [ -f "$DIR/custom_items.json" ] && [ -x /mnt/us/koreader/luajit ]; then
+        CUSTOM_LINE="$(LD_LIBRARY_PATH="$KLIBS" /mnt/us/koreader/luajit -e '
+          package.path="/mnt/us/koreader/common/?.lua;"..package.path
+          local json=require("dkjson")
+          local f=io.open("'"$DIR"'/custom_items.json","rb"); if not f then return end
+          local arr=json.decode(f:read("*a")); f:close()
+          if type(arr)~="table" then return end
+          for _,it in ipairs(arr) do
+            if it.id=="'"$DEF_ID"'" then print((it.awake and "1" or "0").." "..(it.url or "")) break end
+          end
+        ' 2>/dev/null)"
+        if [ -n "$CUSTOM_LINE" ]; then
+          [ "${CUSTOM_LINE%% *}" = "1" ] && OPT="--keep-awake"
+          URL="${CUSTOM_LINE#* }"
+        fi
+      fi
       ;;
   esac
 else

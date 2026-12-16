@@ -1,6 +1,6 @@
 -- CDP 桥接守护脚本：通过 KOReader 自带 LuaJIT 连接 127.0.0.1:9222
 -- 1) 向每个页面注入 menu_inject.js（多指长按唤出自定义菜单）
--- 2) 接收菜单指令：切换网址 / 切换防熄屏 / 保存默认页 / 退出浏览器
+-- 2) 接收菜单指令：切换网址 / 增删自定义菜单 / 切换防熄屏 / 保存默认页 / 退出浏览器
 
 local DIR = "/mnt/us/extensions/FullscreenWeb"
 package.path = "/mnt/us/koreader/common/?.lua;" .. package.path
@@ -36,6 +36,18 @@ local function get_default_id()
   return s
 end
 
+local function get_custom_items()
+  local raw = read_file(DIR .. "/custom_items.json")
+  if not raw or trim(raw) == "" then return {} end
+  local arr = json.decode(raw)
+  if type(arr) == "table" then return arr end
+  return {}
+end
+
+local function save_custom_items(items)
+  write_file(DIR .. "/custom_items.json", json.encode(items) .. "\n")
+end
+
 local function set_keep_awake(on)
   if on then
     os.execute("lipc-set-prop -i com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1")
@@ -55,11 +67,9 @@ local function http_get_local(port, path)
   local data = c:receive("*a")
   c:close()
   if not data then return nil, "empty" end
-  local body = data:match("\r\n\r\n(.*)$")
-  return body
+  return data:match("\r\n\r\n(.*)$")
 end
 
--- 极简 RFC 6455 WebSocket 客户端
 local function ws_connect(host, port, path)
   local c = socket.tcp()
   c:settimeout(5)
@@ -83,7 +93,7 @@ end
 
 local function ws_send(c, text)
   local len = #text
-  local hdr = { 0x81 } -- FIN + text
+  local hdr = { 0x81 }
   if len < 126 then
     hdr[#hdr + 1] = bit.bor(0x80, len)
   elseif len < 65536 then
@@ -158,7 +168,6 @@ local function ws_recv(c)
   return payload
 end
 
--- 等待 9222 调试端口就绪并获取页面 WebSocket 路径
 local ws_path
 for _ = 1, 30 do
   local body = http_get_local(9222, "/json")
@@ -183,19 +192,34 @@ local ws = ws_connect("127.0.0.1", 9222, ws_path)
 if not ws then os.exit(1) end
 
 local menu_js = read_file(DIR .. "/bin/menu_inject.js") or ""
-local inject_script = "window.__fswDefault=" .. json.encode(get_default_id()) .. ";\n" .. menu_js
+
+local function build_inject_script()
+  return "window.__fswDefault=" .. json.encode(get_default_id()) .. ";\n" ..
+    "window.__fswCustomItems=" .. json.encode(get_custom_items()) .. ";\n" ..
+    menu_js
+end
 
 local msg_id = 0
+local script_id = nil
 local function cdp_call(method, params)
   msg_id = msg_id + 1
   ws_send(ws, json.encode({ id = msg_id, method = method, params = params or {} }))
+  return msg_id
+end
+
+local function refresh_new_doc_script()
+  if script_id then
+    cdp_call("Page.removeScriptToEvaluateOnNewDocument", { identifier = script_id })
+    script_id = nil
+  end
+  return cdp_call("Page.addScriptToEvaluateOnNewDocument", { source = build_inject_script() })
 end
 
 cdp_call("Page.enable")
 cdp_call("Runtime.enable")
 cdp_call("Runtime.addBinding", { name = "__fswBridge" })
-cdp_call("Page.addScriptToEvaluateOnNewDocument", { source = inject_script })
-cdp_call("Runtime.evaluate", { expression = inject_script })
+local add_doc_req_id = refresh_new_doc_script()
+cdp_call("Runtime.evaluate", { expression = build_inject_script() })
 
 while true do
   local msg, err = ws_recv(ws)
@@ -203,23 +227,42 @@ while true do
     if err == "closed" then break end
   elseif msg ~= "" then
     local obj = json.decode(msg)
-    if type(obj) == "table" and obj.method == "Runtime.bindingCalled" and type(obj.params) == "table" then
-      if obj.params.name == "__fswBridge" and type(obj.params.payload) == "string" then
-        local req = json.decode(obj.params.payload)
-        if type(req) == "table" then
-          if req.action == "exit" then
-            ws:close()
-            os.execute("/bin/sh " .. DIR .. "/bin/launch.sh stop >/dev/null 2>&1 &")
-            os.exit(0)
-          elseif req.action == "set_default" and type(req.id) == "string" then
-            write_file(DIR .. "/default.conf", req.id .. "\n")
-            local upd = "window.__fswDefault=" .. json.encode(req.id) .. ";\n" .. menu_js
-            cdp_call("Page.addScriptToEvaluateOnNewDocument", { source = upd })
-          elseif req.action == "keep_awake" then
-            set_keep_awake(req.value == true)
-          elseif req.action == "navigate" and type(req.url) == "string" then
-            set_keep_awake(req.awake == true)
-            cdp_call("Page.navigate", { url = req.url })
+    if type(obj) == "table" then
+      if obj.id == add_doc_req_id and type(obj.result) == "table" and obj.result.identifier then
+        script_id = obj.result.identifier
+      elseif obj.method == "Runtime.bindingCalled" and type(obj.params) == "table" then
+        if obj.params.name == "__fswBridge" and type(obj.params.payload) == "string" then
+          local req = json.decode(obj.params.payload)
+          if type(req) == "table" then
+            if req.action == "exit" then
+              ws:close()
+              os.execute("/bin/sh " .. DIR .. "/bin/launch.sh stop >/dev/null 2>&1 &")
+              os.exit(0)
+            elseif req.action == "set_default" and type(req.id) == "string" then
+              write_file(DIR .. "/default.conf", req.id .. "\n")
+              add_doc_req_id = refresh_new_doc_script()
+            elseif req.action == "add_item" and type(req.item) == "table" then
+              local items = get_custom_items()
+              items[#items + 1] = req.item
+              save_custom_items(items)
+              add_doc_req_id = refresh_new_doc_script()
+            elseif req.action == "remove_item" and type(req.id) == "string" then
+              local items = get_custom_items()
+              local next_items = {}
+              for _, it in ipairs(items) do
+                if it.id ~= req.id then next_items[#next_items + 1] = it end
+              end
+              save_custom_items(next_items)
+              if get_default_id() == req.id then
+                write_file(DIR .. "/default.conf", "weread\n")
+              end
+              add_doc_req_id = refresh_new_doc_script()
+            elseif req.action == "keep_awake" then
+              set_keep_awake(req.value == true)
+            elseif req.action == "navigate" and type(req.url) == "string" then
+              set_keep_awake(req.awake == true)
+              cdp_call("Page.navigate", { url = req.url })
+            end
           end
         end
       end
