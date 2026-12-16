@@ -63,12 +63,23 @@ local function http_get_local(port, path)
   c:settimeout(2)
   local ok, err = c:connect("127.0.0.1", port)
   if not ok then return nil, err end
-  c:send("GET " .. path .. " HTTP/1.0\r\nHost: 127.0.0.1:" .. port .. "\r\nConnection: close\r\n\r\n")
-  local data, _, partial = c:receive("*a")
+  c:send("GET " .. path .. " HTTP/1.1\r\nHost: 127.0.0.1:" .. port .. "\r\nConnection: close\r\n\r\n")
+  local clen = nil
+  while true do
+    local line = c:receive("*l")
+    if not line or line == "" or line == "\r" then break end
+    local n = line:match("^[Cc]ontent%-[Ll]ength:%s*(%d+)")
+    if n then clen = tonumber(n) end
+  end
+  local body
+  if clen and clen > 0 then
+    body = c:receive(clen)
+  else
+    local d, _, p = c:receive("*a")
+    body = d or p
+  end
   c:close()
-  data = data or partial
-  if not data or data == "" then return nil, "empty" end
-  return data:match("\r\n\r\n(.*)$")
+  return body
 end
 
 local function ws_connect(host, port, path)

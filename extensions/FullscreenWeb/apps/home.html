@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>全屏浏览器</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #ffffff;
+      color: #000000;
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans CJK SC", sans-serif;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 32px 24px;
+      user-select: none;
+    }
+    .box {
+      width: 100%;
+      max-width: 520px;
+      border: 3px solid #000000;
+      padding: 24px 20px;
+    }
+    h1 {
+      font-size: 28px;
+      font-weight: 800;
+      margin-bottom: 18px;
+      text-align: center;
+    }
+    .row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    input {
+      flex: 1;
+      font-size: 20px;
+      padding: 12px;
+      border: 2px solid #000000;
+      background: #ffffff;
+      color: #000000;
+    }
+    button.go {
+      background: #000000;
+      color: #ffffff;
+      border: 2px solid #000000;
+      font-size: 20px;
+      font-weight: 700;
+      padding: 12px 22px;
+      cursor: pointer;
+    }
+    .hint {
+      font-size: 16px;
+      color: #333333;
+      text-align: center;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>全屏浏览器</h1>
+    <div class="row">
+      <input id="urlInput" type="url" placeholder="输入网址，例如 weread.qq.com" />
+      <button class="go" onclick="go()">前往</button>
+    </div>
+    <div class="hint">
+      点右上角 ≡ 或双指长按可打开完整菜单<br>
+      按一下电源键退出并返回 Kindle 主页
+    </div>
+  </div>
+  <script>
+    function go() {
+      var val = (document.getElementById("urlInput").value || "").trim();
+      if (!val) return;
+      if (!/^[a-zA-Z]+:\/\//.test(val)) val = "https://" + val;
+      if (typeof window.__fswBridge === "function") {
+        window.__fswBridge(JSON.stringify({ action: "navigate", url: val, awake: false }));
+      } else {
+        location.href = val;
+      }
+    }
+  </script>
+</body>
+</html>
