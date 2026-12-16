@@ -299,28 +299,5 @@
 
   document.addEventListener("touchcancel", clearHold, { passive: true, capture: true });
 
-  // 兜底按钮：右上角小菜单按钮（点击或长按均可打开，防止部分机型不透传多指事件）
-  function mountCornerHotspot() {
-    if (document.getElementById("__fswHotspot")) return;
-    var hs = document.createElement("button");
-    hs.id = "__fswHotspot";
-    hs.textContent = "≡";
-    hs.setAttribute(
-      "style",
-      "position:fixed;top:6px;right:6px;width:36px;height:36px;z-index:2147483646;" +
-      "background:rgba(255,255,255,0.85);color:#000000;border:2px solid #000000;" +
-      "font-size:20px;line-height:30px;text-align:center;padding:0;cursor:pointer;"
-    );
-    hs.onclick = function (e) {
-      e.stopPropagation();
-      openMenu();
-    };
-    document.documentElement.appendChild(hs);
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", mountCornerHotspot);
-  } else {
-    mountCornerHotspot();
-  }
+  window.__fswOpenMenu = openMenu;
 })();

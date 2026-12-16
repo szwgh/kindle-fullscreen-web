@@ -1,6 +1,7 @@
 -- CDP 桥接守护脚本：通过 KOReader 自带 LuaJIT 连接 127.0.0.1:9222
--- 1) 向每个页面注入 menu_inject.js（多指长按唤出自定义菜单）
--- 2) 接收菜单指令：切换网址 / 增删自定义菜单 / 切换防熄屏 / 保存默认页 / 退出浏览器
+-- 1) 向每个页面注入 menu_inject.js
+-- 2) 监听触摸屏硬件节点 (/dev/input/eventN)，实现真正的 2指/3指长按 0.55 秒唤出菜单
+-- 3) 接收菜单指令：切换网址 / 增删自定义菜单 / 切换防熄屏 / 保存默认页 / 退出浏览器
 
 local DIR = "/mnt/us/extensions/FullscreenWeb"
 package.path = "/mnt/us/koreader/common/?.lua;" .. package.path
@@ -9,7 +10,13 @@ package.cpath = "/mnt/us/koreader/common/?.so;/mnt/us/koreader/libs/?.so;" .. pa
 local socket = require("socket")
 local json = require("dkjson")
 local bit = require("bit")
-io.stderr:write("cdp_bridge: boot\n")
+local ffi = require("ffi")
+
+ffi.cdef[[
+int open(const char *pathname, int flags);
+int read(int fd, void *buf, size_t count);
+int close(int fd);
+]]
 
 local function read_file(path)
   local f = io.open(path, "rb")
@@ -58,6 +65,19 @@ local function set_keep_awake(on)
   end
 end
 
+-- 自动从 /proc/bus/input/devices 查找触摸屏设备 (/dev/input/eventN)
+local function find_touch_device()
+  local raw = read_file("/proc/bus/input/devices")
+  if not raw then return "/dev/input/event2" end
+  for block in (raw .. "\n\n"):gmatch("(.-)\n\n") do
+    if block:match("B: ABS=") then
+      local ev = block:match("H: Handlers=.-(event%d+)")
+      if ev then return "/dev/input/" .. ev end
+    end
+  end
+  return "/dev/input/event2"
+end
+
 local function http_get_local(port, path)
   local c = socket.tcp()
   c:settimeout(2)
@@ -99,7 +119,7 @@ local function ws_connect(host, port, path)
     line = c:receive("*l")
     if not line then c:close(); return nil, "handshake_eof" end
   until line == "\r" or line == ""
-  c:settimeout(0.5)
+  c:settimeout(0.05)
   return c
 end
 
@@ -198,17 +218,9 @@ for _ = 1, 30 do
   socket.sleep(1)
 end
 
-if not ws_path then
-  io.stderr:write("cdp_bridge: no page target on 9222\n")
-  os.exit(1)
-end
-
-local ws, werr = ws_connect("127.0.0.1", 9222, ws_path)
-if not ws then
-  io.stderr:write("cdp_bridge: ws_connect failed: " .. tostring(werr) .. "\n")
-  os.exit(1)
-end
-io.stderr:write("cdp_bridge: connected " .. ws_path .. "\n")
+if not ws_path then os.exit(1) end
+local ws = ws_connect("127.0.0.1", 9222, ws_path)
+if not ws then os.exit(1) end
 
 local menu_js = read_file(DIR .. "/bin/menu_inject.js") or ""
 
@@ -240,7 +252,74 @@ cdp_call("Runtime.addBinding", { name = "__fswBridge" })
 local add_doc_req_id = refresh_new_doc_script()
 cdp_call("Runtime.evaluate", { expression = build_inject_script() })
 
+-- 打开触摸屏硬件节点监听多指长按 (ARMv7l: struct input_event 为 16 字节)
+local touch_dev = find_touch_device()
+local touch_fd = ffi.C.open(touch_dev, 2048) -- O_RDONLY | O_NONBLOCK (0x800)
+local ev_buf = ffi.new("uint8_t[16]")
+local cur_slot = 0
+local slots = {}
+local double_tap = false
+local triple_tap = false
+local hold_start = nil
+local hold_triggered = false
+
+local function u16(b, off) return b[off] + b[off + 1] * 256 end
+local function i32(b, off)
+  local v = b[off] + b[off + 1] * 256 + b[off + 2] * 65536 + b[off + 3] * 16777216
+  if v >= 2147483648 then v = v - 4294967296 end
+  return v
+end
+
+local function active_fingers()
+  if double_tap or triple_tap then return 2 end
+  local cnt = 0
+  for _, active in pairs(slots) do
+    if active then cnt = cnt + 1 end
+  end
+  return cnt
+end
+
+local function poll_touch()
+  if touch_fd < 0 then return end
+  while ffi.C.read(touch_fd, ev_buf, 16) == 16 do
+    local etype = u16(ev_buf, 8)
+    local ecode = u16(ev_buf, 10)
+    local eval = i32(ev_buf, 12)
+    if etype == 3 then -- EV_ABS
+      if ecode == 0x2f then -- ABS_MT_SLOT
+        cur_slot = eval
+      elseif ecode == 0x39 then -- ABS_MT_TRACKING_ID
+        slots[cur_slot] = (eval >= 0)
+      end
+    elseif etype == 1 then -- EV_KEY
+      if ecode == 0x14d then -- BTN_TOOL_DOUBLETAP
+        double_tap = (eval ~= 0)
+      elseif ecode == 0x14e then -- BTN_TOOL_TRIPLETAP
+        triple_tap = (eval ~= 0)
+      elseif ecode == 0x14a and eval == 0 then -- BTN_TOUCH up
+        slots = {}
+        double_tap = false
+        triple_tap = false
+      end
+    end
+  end
+
+  if active_fingers() >= 2 then
+    local now = socket.gettime()
+    if not hold_start then
+      hold_start = now
+    elseif not hold_triggered and (now - hold_start) >= 0.55 then
+      hold_triggered = true
+      cdp_call("Runtime.evaluate", { expression = "window.__fswOpenMenu && window.__fswOpenMenu()" })
+    end
+  else
+    hold_start = nil
+    hold_triggered = false
+  end
+end
+
 while true do
+  poll_touch()
   local msg, err = ws_recv(ws)
   if not msg then
     if err == "closed" then break end
@@ -254,6 +333,7 @@ while true do
           local req = json.decode(obj.params.payload)
           if type(req) == "table" then
             if req.action == "exit" then
+              if touch_fd >= 0 then ffi.C.close(touch_fd) end
               ws:close()
               os.execute("/bin/sh " .. DIR .. "/bin/launch.sh stop >/dev/null 2>&1 &")
               os.exit(0)
@@ -289,4 +369,5 @@ while true do
   end
 end
 
+if touch_fd >= 0 then ffi.C.close(touch_fd) end
 ws:close()
