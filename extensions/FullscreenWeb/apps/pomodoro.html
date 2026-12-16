@@ -16,7 +16,7 @@
       flex-direction: column;
       justify-content: space-between;
       align-items: center;
-      padding: 48px 24px;
+      padding: 44px 24px 28px;
       user-select: none;
     }
     .mode {
@@ -26,16 +26,33 @@
       border-bottom: 3px solid #000000;
       padding-bottom: 10px;
     }
+    .center-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
     .timer {
-      font-size: 132px;
+      font-size: 128px;
       font-weight: 700;
       letter-spacing: 4px;
       font-variant-numeric: tabular-nums;
       line-height: 1.1;
     }
+    .adjust {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .adjust button {
+      font-size: 20px;
+      padding: 10px 18px;
+      border: 2px solid #000000;
+    }
     .controls {
       display: flex;
-      gap: 20px;
+      gap: 18px;
       flex-wrap: wrap;
       justify-content: center;
     }
@@ -43,9 +60,9 @@
       background: #ffffff;
       color: #000000;
       border: 3px solid #000000;
-      font-size: 26px;
+      font-size: 25px;
       font-weight: 600;
-      padding: 16px 32px;
+      padding: 15px 28px;
       cursor: pointer;
     }
     button.primary {
@@ -53,7 +70,7 @@
       color: #ffffff;
     }
     .hint {
-      font-size: 18px;
+      font-size: 17px;
       color: #333333;
       text-align: center;
     }
@@ -61,19 +78,32 @@
 </head>
 <body>
   <div class="mode" id="modeLabel">专注时间</div>
-  <div class="timer" id="timerDisplay">25:00</div>
+
+  <div class="center-box">
+    <div class="timer" id="timerDisplay">25:00</div>
+    <div class="adjust">
+      <button onclick="adjustMinutes(-5)">-5分</button>
+      <button onclick="adjustMinutes(-1)">-1分</button>
+      <button onclick="adjustMinutes(1)">+1分</button>
+      <button onclick="adjustMinutes(5)">+5分</button>
+    </div>
+  </div>
+
   <div class="controls">
     <button class="primary" id="toggleBtn" onclick="toggleTimer()">开始</button>
     <button onclick="resetTimer()">重置</button>
     <button onclick="switchMode()">切换休息/专注</button>
   </div>
-  <div class="hint">按一下电源键退出全屏并回到主页</div>
+  <div class="hint">双指长按打开菜单 · 按一下电源键退出</div>
 
   <script>
-    var WORK_SEC = 25 * 60;
-    var BREAK_SEC = 5 * 60;
+    var workMin = parseInt(localStorage.getItem("fsw_pomo_work") || "25", 10);
+    var breakMin = parseInt(localStorage.getItem("fsw_pomo_break") || "5", 10);
+    if (isNaN(workMin) || workMin < 1) workMin = 25;
+    if (isNaN(breakMin) || breakMin < 1) breakMin = 5;
+
     var isWork = true;
-    var remaining = WORK_SEC;
+    var remaining = workMin * 60;
     var timerId = null;
 
     function pad(n) { return n < 10 ? "0" + n : "" + n; }
@@ -82,8 +112,22 @@
       var m = Math.floor(remaining / 60);
       var s = remaining % 60;
       document.getElementById("timerDisplay").textContent = pad(m) + ":" + pad(s);
-      document.getElementById("modeLabel").textContent = isWork ? "专注时间" : "休息时间";
+      document.getElementById("modeLabel").textContent = isWork ? ("专注时间 (" + workMin + "分钟)") : ("休息时间 (" + breakMin + "分钟)");
       document.getElementById("toggleBtn").textContent = timerId ? "暂停" : "开始";
+    }
+
+    function adjustMinutes(delta) {
+      if (timerId) return; // 运行中不改总时长，避免误触
+      if (isWork) {
+        workMin = Math.max(1, Math.min(180, workMin + delta));
+        localStorage.setItem("fsw_pomo_work", String(workMin));
+        remaining = workMin * 60;
+      } else {
+        breakMin = Math.max(1, Math.min(60, breakMin + delta));
+        localStorage.setItem("fsw_pomo_break", String(breakMin));
+        remaining = breakMin * 60;
+      }
+      render();
     }
 
     function toggleTimer() {
@@ -99,7 +143,7 @@
             clearInterval(timerId);
             timerId = null;
             isWork = !isWork;
-            remaining = isWork ? WORK_SEC : BREAK_SEC;
+            remaining = (isWork ? workMin : breakMin) * 60;
             render();
           }
         }, 1000);
@@ -109,7 +153,7 @@
 
     function resetTimer() {
       if (timerId) { clearInterval(timerId); timerId = null; }
-      remaining = isWork ? WORK_SEC : BREAK_SEC;
+      remaining = (isWork ? workMin : breakMin) * 60;
       render();
     }
 

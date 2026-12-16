@@ -247,6 +247,7 @@ local function refresh_new_doc_script()
 end
 
 cdp_call("Page.enable")
+cdp_call("Page.setBypassCSP", { enabled = true })
 cdp_call("Runtime.enable")
 cdp_call("Runtime.addBinding", { name = "__fswBridge" })
 local add_doc_req_id = refresh_new_doc_script()
@@ -310,7 +311,9 @@ local function poll_touch()
       hold_start = now
     elseif not hold_triggered and (now - hold_start) >= 0.55 then
       hold_triggered = true
-      cdp_call("Runtime.evaluate", { expression = "window.__fswOpenMenu && window.__fswOpenMenu()" })
+      cdp_call("Runtime.evaluate", {
+        expression = "if(!window.__fswInstalled){" .. build_inject_script() .. "} window.__fswOpenMenu();"
+      })
     end
   else
     hold_start = nil
